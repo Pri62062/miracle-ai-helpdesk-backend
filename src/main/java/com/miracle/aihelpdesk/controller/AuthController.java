@@ -47,13 +47,15 @@ public class AuthController {
                 .build();
     }
 
-    // Initialize CSRF token
+    // Initialize CSRF token and return it to the frontend
     @GetMapping("/csrf")
-    public ResponseEntity<Void> getCsrfToken(CsrfToken csrfToken) {
+    public ResponseEntity<String> getCsrfToken(CsrfToken csrfToken) {
 
-        csrfToken.getToken();
+        String token = csrfToken.getToken();
 
-        return ResponseEntity.noContent().build();
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CACHE_CONTROL, "no-store")
+                .body(token);
     }
 
     // User Registration
@@ -89,7 +91,6 @@ public class AuthController {
         );
 
         String token = jwtService.generateToken(user);
-
         ResponseCookie cookie = createAuthCookie(token);
 
         AuthResponse response = new AuthResponse(
