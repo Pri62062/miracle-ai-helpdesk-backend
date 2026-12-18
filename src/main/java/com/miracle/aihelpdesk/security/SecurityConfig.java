@@ -20,6 +20,7 @@ import org.springframework.security.web.csrf.CsrfToken;
 import org.springframework.security.web.csrf.CsrfTokenRequestAttributeHandler;
 import org.springframework.security.web.csrf.CsrfTokenRequestHandler;
 import org.springframework.security.web.csrf.XorCsrfTokenRequestAttributeHandler;
+
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
@@ -83,7 +84,6 @@ public class SecurityConfig {
         );
 
         configuration.setAllowedHeaders(List.of("*"));
-
         configuration.setAllowCredentials(true);
 
         UrlBasedCorsConfigurationSource source =
@@ -108,7 +108,7 @@ public class SecurityConfig {
         CookieCsrfTokenRepository csrfTokenRepository =
                 CookieCsrfTokenRepository.withHttpOnlyFalse();
 
-        // Configure CSRF cookie for local and production environments
+        // Configure CSRF cookie
         csrfTokenRepository.setCookieCustomizer(cookie -> cookie
                 .secure(secureCookie)
                 .sameSite(sameSite)
@@ -185,7 +185,16 @@ public class SecurityConfig {
                 HttpServletResponse response,
                 java.util.function.Supplier<CsrfToken> csrfToken) {
 
-            xorHandler.handle(request, response, csrfToken);
+            // Return raw CSRF token for frontend initialization
+            if ("/auth/csrf".equals(request.getServletPath())) {
+
+                plainHandler.handle(request, response, csrfToken);
+
+            } else {
+
+                // Use XOR protection for other requests
+                xorHandler.handle(request, response, csrfToken);
+            }
 
             // Ensure CSRF token is generated
             csrfToken.get();
@@ -199,13 +208,16 @@ public class SecurityConfig {
             String headerValue =
                     request.getHeader(csrfToken.getHeaderName());
 
+            // Frontend sends the raw token in the header
             if (headerValue != null) {
+
                 return plainHandler.resolveCsrfTokenValue(
                         request,
                         csrfToken
                 );
             }
 
+            // Preserve XOR handling for other token sources
             return xorHandler.resolveCsrfTokenValue(
                     request,
                     csrfToken
