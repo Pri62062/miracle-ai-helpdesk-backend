@@ -3,6 +3,7 @@ package com.miracle.aihelpdesk.security;
 
 import java.util.List;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -33,14 +34,19 @@ public class SecurityConfig {
 
     private final JwtAuthenticationFilter jwtAuthenticationFilter;
 
+    @Value("${app.cookie.secure:false}")
+    private boolean secureCookie;
+
+    @Value("${app.cookie.same-site:Lax}")
+    private String sameSite;
+
     // Password hashing
     @Bean
     public PasswordEncoder passwordEncoder() {
         return new BCryptPasswordEncoder();
     }
 
-    // Prevent automatic servlet-container registration.
-    // JWT filter will execute only inside Spring Security.
+    // Prevent automatic servlet-container registration
     @Bean
     public FilterRegistrationBean<JwtAuthenticationFilter> jwtFilterRegistration() {
 
@@ -76,13 +82,7 @@ public class SecurityConfig {
                 )
         );
 
-        configuration.setAllowedHeaders(
-                List.of(
-                        "Authorization",
-                        "Content-Type",
-                        "X-XSRF-TOKEN"
-                )
-        );
+        configuration.setAllowedHeaders(List.of("*"));
 
         configuration.setAllowCredentials(true);
 
@@ -108,7 +108,14 @@ public class SecurityConfig {
         CookieCsrfTokenRepository csrfTokenRepository =
                 CookieCsrfTokenRepository.withHttpOnlyFalse();
 
+        // Configure CSRF cookie for local and production environments
+        csrfTokenRepository.setCookieCustomizer(cookie -> cookie
+                .secure(secureCookie)
+                .sameSite(sameSite)
+        );
+
         http
+
             // CORS
             .cors(Customizer.withDefaults())
 
@@ -143,7 +150,7 @@ public class SecurityConfig {
                             "/v3/api-docs/**"
                     ).permitAll()
 
-                    // CORS preflight
+                    // CORS preflight requests
                     .requestMatchers(
                             HttpMethod.OPTIONS,
                             "/**"

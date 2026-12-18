@@ -3,6 +3,7 @@ package com.miracle.aihelpdesk.controller;
 
 import java.time.Duration;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseCookie;
 import org.springframework.http.ResponseEntity;
@@ -27,16 +28,22 @@ public class AuthController {
     private final AuthService authService;
     private final JwtService jwtService;
 
-    // Create JWT cookie
+    @Value("${app.cookie.secure:false}")
+    private boolean secureCookie;
+
+    @Value("${app.cookie.same-site:Lax}")
+    private String sameSite;
+
+    // Create JWT authentication cookie
     private ResponseCookie createAuthCookie(String token) {
 
         return ResponseCookie
                 .from("access_token", token)
                 .httpOnly(true)
-                .secure(false)
+                .secure(secureCookie)
                 .path("/")
                 .maxAge(Duration.ofMillis(86400000))
-                .sameSite("Lax")
+                .sameSite(sameSite)
                 .build();
     }
 
@@ -49,7 +56,7 @@ public class AuthController {
         return ResponseEntity.noContent().build();
     }
 
-    // Employee Registration
+    // User Registration
     @PostMapping("/register")
     public ResponseEntity<AuthResponse> register(
             @RequestBody RegisterRequest request) {
@@ -71,7 +78,7 @@ public class AuthController {
         return ResponseEntity.ok(response);
     }
 
-    // Employee Login
+    // User Login
     @PostMapping("/login")
     public ResponseEntity<AuthResponse> login(
             @RequestBody LoginRequest request) {
@@ -98,7 +105,7 @@ public class AuthController {
                 .body(response);
     }
 
-    // Get currently logged-in employee
+    // Get currently logged-in user
     @GetMapping("/me")
     public ResponseEntity<AuthResponse> getCurrentUser(
             Authentication authentication) {
@@ -116,17 +123,17 @@ public class AuthController {
         return ResponseEntity.ok(response);
     }
 
-    // Employee Logout
+    // User Logout
     @PostMapping("/logout")
     public ResponseEntity<Void> logout() {
 
         ResponseCookie cookie = ResponseCookie
                 .from("access_token", "")
                 .httpOnly(true)
-                .secure(false)
+                .secure(secureCookie)
                 .path("/")
                 .maxAge(Duration.ZERO)
-                .sameSite("Lax")
+                .sameSite(sameSite)
                 .build();
 
         return ResponseEntity.noContent()
