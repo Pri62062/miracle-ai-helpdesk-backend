@@ -1,4 +1,3 @@
-
 package com.miracle.aihelpdesk.controller;
 
 import java.util.List;
@@ -7,6 +6,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
+import com.miracle.aihelpdesk.dto.ConversationResponse;
 import com.miracle.aihelpdesk.entity.Conversation;
 import com.miracle.aihelpdesk.entity.User;
 import com.miracle.aihelpdesk.service.ConversationService;
@@ -22,30 +22,33 @@ public class ConversationController {
 
     // Create a new conversation for the logged-in user
     @PostMapping
-    public ResponseEntity<Conversation> createConversation(
+    public ResponseEntity<ConversationResponse> createConversation(
             @AuthenticationPrincipal User user,
             @RequestParam(defaultValue = "New Conversation") String title) {
 
         Conversation conversation =
                 conversationService.createConversation(user, title);
 
-        return ResponseEntity.ok(conversation);
+        return ResponseEntity.ok(ConversationResponse.from(conversation));
     }
 
     // Get only the logged-in user's conversations
     @GetMapping
-    public ResponseEntity<List<Conversation>> getUserConversations(
+    public ResponseEntity<List<ConversationResponse>> getUserConversations(
             @AuthenticationPrincipal User user) {
 
-        List<Conversation> conversations =
-                conversationService.getUserConversations(user.getId());
+        List<ConversationResponse> conversations =
+                conversationService.getUserConversations(user.getId())
+                        .stream()
+                        .map(ConversationResponse::from)
+                        .toList();
 
         return ResponseEntity.ok(conversations);
     }
 
     // Get a particular conversation belonging to the logged-in user
     @GetMapping("/{conversationId}")
-    public ResponseEntity<Conversation> getConversation(
+    public ResponseEntity<ConversationResponse> getConversation(
             @PathVariable Long conversationId,
             @AuthenticationPrincipal User user) {
 
@@ -53,7 +56,7 @@ public class ConversationController {
                 conversationService.getConversation(
                         conversationId, user.getId());
 
-        return ResponseEntity.ok(conversation);
+        return ResponseEntity.ok(ConversationResponse.from(conversation));
     }
 
     // Delete a conversation belonging to the logged-in user

@@ -15,6 +15,7 @@ import org.springframework.web.multipart.MultipartFile;
 
 import com.miracle.aihelpdesk.ai.AssistantService;
 import com.miracle.aihelpdesk.entity.ChatMessage;
+import com.miracle.aihelpdesk.entity.ChatMessage.AttachmentData;
 import com.miracle.aihelpdesk.entity.Conversation;
 import com.miracle.aihelpdesk.repository.ChatMessageRepository;
 import com.miracle.aihelpdesk.repository.ConversationRepository;
@@ -35,7 +36,15 @@ public class ChatService {
 
     private final DocumentExtractorService documentExtractorService;
 
-    // Send message to AI
+    // Attachment response data
+    public record AttachmentFile(
+            String fileName,
+            String contentType,
+            byte[] fileData
+    ) {
+    }
+
+    // Send message with attachments
     @Transactional
     public String sendMessage(
             Long conversationId,
@@ -64,15 +73,15 @@ public class ChatService {
             );
         }
 
-        // Store extracted PDF and Excel text
         StringBuilder documentContext = new StringBuilder();
 
-        // Store multiple image media
         List<Media> mediaList = new ArrayList<>();
 
-        // Store uploaded filenames for chat history
         List<String> attachmentNames = new ArrayList<>();
 
+        List<AttachmentData> storedAttachments = new ArrayList<>();
+
+        // Process uploaded files
         if (files != null) {
 
             for (MultipartFile file : files) {
@@ -100,6 +109,14 @@ public class ChatService {
 
                 try {
 
+                    byte[] fileBytes = file.getBytes();
+
+                    String contentType = file.getContentType();
+
+                    if (contentType == null || contentType.isBlank()) {
+                        contentType = getDefaultContentType(extension);
+                    }
+
                     switch (extension) {
 
                         // PDF and Excel processing
@@ -116,8 +133,6 @@ public class ChatService {
                                     .append(" ==========\n")
                                     .append(extractedText);
 
-                            attachmentNames.add(fileName);
-
                             break;
 
                         // Image processing
@@ -125,11 +140,8 @@ public class ChatService {
                         case "jpg":
                         case "jpeg":
 
-                            String contentType = file.getContentType();
-
-                            if (contentType == null ||
-                                    !(contentType.equals("image/png")
-                                    || contentType.equals("image/jpeg"))) {
+                            if (!contentType.equals("image/png")
+                                    && !contentType.equals("image/jpeg")) {
 
                                 throw new IllegalArgumentException(
                                         "Invalid image format: " + fileName
@@ -140,12 +152,10 @@ public class ChatService {
                                     .mimeType(
                                             MimeTypeUtils.parseMimeType(contentType)
                                     )
-                                    .data(file.getBytes())
+                                    .data(fileBytes)
                                     .build();
 
                             mediaList.add(imageMedia);
-
-                            attachmentNames.add(fileName);
 
                             break;
 
@@ -155,6 +165,18 @@ public class ChatService {
                                     "Unsupported file format: " + fileName
                             );
                     }
+
+                    // Store file in PostgreSQL
+                    AttachmentData attachment = new AttachmentData();
+
+                    attachment.setFileName(fileName);
+                    attachment.setContentType(contentType);
+                    attachment.setFileSize(file.getSize());
+                    attachment.setFileData(fileBytes);
+
+                    storedAttachments.add(attachment);
+
+                    attachmentNames.add(fileName);
 
                 } catch (IOException e) {
 
@@ -166,26 +188,35 @@ public class ChatService {
             }
         }
 
-        // Prepare user message for chat history
+        // Prepare user message
         StringBuilder messageContent = new StringBuilder(text);
 
         if (!attachmentNames.isEmpty()) {
 
-            messageContent.append("\n\n[Attachments: ")
+            messageContent
+                    .append("\n\n[Attachments: ")
                     .append(String.join(", ", attachmentNames))
                     .append("]");
         }
 
-        // Save user message
-        saveMessage(
-                conversation,
-                "USER",
-                messageContent.toString()
-        );
+        // Save user message and attachments
+        ChatMessage userChatMessage = new ChatMessage();
+
+        userChatMessage.setConversation(conversation);
+        userChatMessage.setRole("USER");
+        userChatMessage.setContent(messageContent.toString());
+
+        userChatMessage.getAttachments().addAll(storedAttachments);
+
+        chatMessageRepository.save(userChatMessage);
+
+        conversation.setUpdatedAt(LocalDateTime.now());
+
+        conversationRepository.save(conversation);
 
         Long employeeId = conversation.getUser().getId();
 
-        // Send text, documents and images to Gemini
+        // Send message to Gemini
         String aiResponse = assistantService.chat(
                 conversationId.toString(),
                 text,
@@ -195,7 +226,7 @@ public class ChatService {
                 mediaList
         );
 
-        // Save AI response
+        // Save assistant response
         saveMessage(
                 conversation,
                 "ASSISTANT",
@@ -229,7 +260,6 @@ public class ChatService {
         int lastDot = fileName.lastIndexOf('.');
 
         if (lastDot == -1 || lastDot == fileName.length() - 1) {
-
             throw new IllegalArgumentException(
                     "File must have a valid extension: " + fileName
             );
@@ -237,6 +267,20 @@ public class ChatService {
 
         return fileName.substring(lastDot + 1)
                 .toLowerCase(Locale.ROOT);
+    }
+
+    // Default MIME types
+    private String getDefaultContentType(String extension) {
+
+        return switch (extension) {
+            case "png" -> "image/png";
+            case "jpg", "jpeg" -> "image/jpeg";
+            case "pdf" -> "application/pdf";
+            case "xlsx" ->
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+            case "xls" -> "application/vnd.ms-excel";
+            default -> "application/octet-stream";
+        };
     }
 
     // Generate conversation title
@@ -274,7 +318,8 @@ public class ChatService {
         return savedMessage;
     }
 
-    // Get conversation messages only after ownership verification
+    // Get conversation messages
+    @Transactional(readOnly = true)
     public List<ChatMessage> getConversationMessages(
             Long conversationId,
             Long userId) {
@@ -286,5 +331,47 @@ public class ChatService {
 
         return chatMessageRepository
                 .findAllByConversationIdOrderByCreatedAtAsc(conversationId);
+    }
+
+    // Retrieve attachment securely
+    @Transactional(readOnly = true)
+    public AttachmentFile getAttachment(
+            Long messageId,
+            Integer index,
+            Long userId) {
+
+        if (index == null || index < 0) {
+            throw new IllegalArgumentException(
+                    "Invalid attachment index."
+            );
+        }
+
+        ChatMessage message = chatMessageRepository
+                .findById(messageId)
+                .orElseThrow(() ->
+                        new IllegalArgumentException("Message not found.")
+                );
+
+        // Verify conversation ownership
+        conversationService.getConversation(
+                message.getConversation().getId(),
+                userId
+        );
+
+        List<AttachmentData> attachments = message.getAttachments();
+
+        if (attachments == null || index >= attachments.size()) {
+            throw new IllegalArgumentException(
+                    "Attachment not found."
+            );
+        }
+
+        AttachmentData attachment = attachments.get(index);
+
+        return new AttachmentFile(
+                attachment.getFileName(),
+                attachment.getContentType(),
+                attachment.getFileData()
+        );
     }
 }

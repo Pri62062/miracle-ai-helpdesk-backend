@@ -3,13 +3,16 @@ package com.miracle.aihelpdesk.controller;
 
 import java.util.List;
 
+import org.springframework.http.CacheControl;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
-import com.miracle.aihelpdesk.entity.ChatMessage;
+import com.miracle.aihelpdesk.dto.ChatMessageResponse;
 import com.miracle.aihelpdesk.entity.User;
 import com.miracle.aihelpdesk.service.ChatService;
 
@@ -22,7 +25,7 @@ public class ChatController {
 
     private final ChatService chatService;
 
-    // Send a message with optional file attachments
+    // Send message with optional attachments
     @PostMapping(
             value = "/{conversationId}",
             consumes = MediaType.MULTIPART_FORM_DATA_VALUE
@@ -62,18 +65,64 @@ public class ChatController {
         return ResponseEntity.ok(response);
     }
 
-    // Get messages only from the logged-in user's conversation
+    // Get conversation messages
     @GetMapping("/{conversationId}")
-    public ResponseEntity<List<ChatMessage>> getConversationMessages(
+    public ResponseEntity<List<ChatMessageResponse>> getConversationMessages(
             @PathVariable Long conversationId,
             @AuthenticationPrincipal User user) {
 
-        List<ChatMessage> messages =
+        List<ChatMessageResponse> messages =
                 chatService.getConversationMessages(
                         conversationId,
                         user.getId()
-                );
+                )
+                .stream()
+                .map(ChatMessageResponse::from)
+                .toList();
 
         return ResponseEntity.ok(messages);
+    }
+
+    // Retrieve uploaded attachment securely
+    @GetMapping("/attachments/{messageId}/{index}")
+    public ResponseEntity<byte[]> getAttachment(
+            @PathVariable Long messageId,
+            @PathVariable Integer index,
+            @AuthenticationPrincipal User user) {
+
+        ChatService.AttachmentFile attachment =
+                chatService.getAttachment(
+                        messageId,
+                        index,
+                        user.getId()
+                );
+
+        MediaType mediaType;
+
+        try {
+            mediaType = MediaType.parseMediaType(
+                    attachment.contentType()
+            );
+        } catch (IllegalArgumentException exception) {
+            mediaType = MediaType.APPLICATION_OCTET_STREAM;
+        }
+
+        HttpHeaders headers = new HttpHeaders();
+
+        headers.setContentType(mediaType);
+
+        headers.setContentDisposition(
+                ContentDisposition.inline()
+                        .filename(attachment.fileName())
+                        .build()
+        );
+
+        headers.setCacheControl(CacheControl.noStore());
+
+        headers.set("X-Content-Type-Options", "nosniff");
+
+        return ResponseEntity.ok()
+                .headers(headers)
+                .body(attachment.fileData());
     }
 }
