@@ -20,7 +20,6 @@ import org.springframework.security.web.csrf.CsrfToken;
 import org.springframework.security.web.csrf.CsrfTokenRequestAttributeHandler;
 import org.springframework.security.web.csrf.CsrfTokenRequestHandler;
 import org.springframework.security.web.csrf.XorCsrfTokenRequestAttributeHandler;
-
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
@@ -144,10 +143,13 @@ public class SecurityConfig {
                             "/auth/csrf"
                     ).permitAll()
 
-                    // Swagger
+                    // Swagger UI endpoints
                     .requestMatchers(
+                            "/swagger-ui.html",
                             "/swagger-ui/**",
-                            "/v3/api-docs/**"
+                            "/v3/api-docs",
+                            "/v3/api-docs/**",
+                            "/v3/api-docs.yaml"
                     ).permitAll()
 
                     // CORS preflight requests
@@ -187,11 +189,8 @@ public class SecurityConfig {
 
             // Return raw CSRF token for frontend initialization
             if ("/auth/csrf".equals(request.getServletPath())) {
-
                 plainHandler.handle(request, response, csrfToken);
-
             } else {
-
                 // Use XOR protection for other requests
                 xorHandler.handle(request, response, csrfToken);
             }
@@ -210,7 +209,6 @@ public class SecurityConfig {
 
             // Frontend sends the raw token in the header
             if (headerValue != null) {
-
                 return plainHandler.resolveCsrfTokenValue(
                         request,
                         csrfToken

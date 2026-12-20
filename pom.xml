@@ -15,7 +15,6 @@
     <groupId>com.miracle.aihelpdesk</groupId>
     <artifactId>ai-helpdesk</artifactId>
     <version>0.0.1-SNAPSHOT</version>
-
     <name>ai-helpdesk</name>
     <description>AI Helpdesk and Personal Assistant</description>
 
@@ -106,11 +105,18 @@
             <artifactId>spring-security-crypto</artifactId>
         </dependency>
 
-        <!-- PostgreSQL -->
+        <!-- PostgreSQL (Production - Render) -->
         <dependency>
             <groupId>org.postgresql</groupId>
             <artifactId>postgresql</artifactId>
             <version>42.7.15</version>
+            <scope>runtime</scope>
+        </dependency>
+
+        <!-- MySQL (Development - Local) -->
+        <dependency>
+            <groupId>com.mysql</groupId>
+            <artifactId>mysql-connector-j</artifactId>
             <scope>runtime</scope>
         </dependency>
 
