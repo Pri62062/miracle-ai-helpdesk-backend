@@ -36,7 +36,7 @@ public class TicketTools {
         StringBuilder result = new StringBuilder();
 
         for (Ticket ticket : tickets) {
-            result.append("Ticket ID: ").append(ticket.getId())
+            result.append("Ticket ID: ").append(ticket.getTicketNumber())
                     .append(", Title: ").append(ticket.getTitle())
                     .append(", Category: ").append(ticket.getCategory())
                     .append(", Priority: ").append(ticket.getPriority())
@@ -48,7 +48,11 @@ public class TicketTools {
     }
 
     // Get details of a particular ticket
-    @Tool(description = "Retrieve details of a specific support ticket belonging to the current employee.")
+    @Tool(description = """
+            Retrieve details of a specific support ticket belonging to the current employee.
+
+            The ticketId parameter is the internal database ID.
+            """)
     public String getTicketDetails(Long ticketId, ToolContext toolContext) {
 
         Long userId = getUserId(toolContext);
@@ -63,7 +67,7 @@ public class TicketTools {
                 Status: %s
                 Created At: %s
                 """.formatted(
-                ticket.getId(),
+                ticket.getTicketNumber(),
                 ticket.getTitle(),
                 ticket.getDescription(),
                 ticket.getCategory(),
@@ -112,7 +116,7 @@ public class TicketTools {
                 Priority: %s
                 Status: %s
                 """.formatted(
-                ticket.getId(),
+                ticket.getTicketNumber(),
                 ticket.getTitle(),
                 ticket.getDescription(),
                 ticket.getCategory(),
@@ -126,7 +130,7 @@ public class TicketTools {
             Update an existing support ticket belonging to the current employee.
 
             Use this tool when the employee explicitly requests a ticket update.
-            Required parameter: ticketId.
+            Required parameter: ticketId (internal database ID).
 
             Optional parameters:
             title, description, priority.
@@ -161,7 +165,7 @@ public class TicketTools {
                 Priority: %s
                 Status: %s
                 """.formatted(
-                ticket.getId(),
+                ticket.getTicketNumber(),
                 ticket.getTitle(),
                 ticket.getDescription(),
                 ticket.getPriority(),
@@ -179,7 +183,7 @@ public class TicketTools {
 
             Call this tool ONLY after the employee clearly confirms deletion.
 
-            Required parameter: ticketId.
+            Required parameter: ticketId (internal database ID).
             Never delete another employee's ticket.
             """)
     public String deleteTicket(
@@ -188,10 +192,12 @@ public class TicketTools {
 
         Long userId = getUserId(toolContext);
 
-        // Delete using the existing service
+        Ticket ticket = ticketService.getTicket(ticketId, userId);
+        String ticketNumber = ticket.getTicketNumber();
+
         ticketService.deleteTicket(ticketId, userId);
 
-        return "Ticket ID " + ticketId
+        return "Ticket " + ticketNumber
                 + " has been deleted successfully.";
     }
 

@@ -2,6 +2,7 @@
 package com.miracle.aihelpdesk.entity;
 
 import java.time.LocalDateTime;
+import java.security.SecureRandom;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -26,9 +27,14 @@ import lombok.Setter;
 @NoArgsConstructor
 public class Ticket {
 
+    private static final SecureRandom RANDOM = new SecureRandom();
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
+
+    @Column(name = "ticket_number", unique = true, length = 20, updatable = false)
+    private String ticketNumber;
 
     @Column(nullable = false, length = 200)
     private String title;
@@ -57,9 +63,21 @@ public class Ticket {
 
     @PrePersist
     public void prePersist() {
+
         LocalDateTime now = LocalDateTime.now();
+
         createdAt = now;
         updatedAt = now;
+
+        if (ticketNumber == null || ticketNumber.isBlank()) {
+
+            long randomNumber = RANDOM.nextLong(
+                1_000_000_000L,
+                10_000_000_000L
+            );
+
+            ticketNumber = "TK-" + randomNumber;
+        }
     }
 
     @PreUpdate
