@@ -16,8 +16,15 @@ public interface TicketRepository extends JpaRepository<Ticket, Long> {
 
     Optional<Ticket> findByIdAndUserId(Long id, Long userId);
 
+    Optional<Ticket> findByTicketNumberAndUserId(
+            String ticketNumber,
+            Long userId
+    );
+
     List<Ticket> findAllByUserIdAndStatusOrderByCreatedAtDesc(
-            Long userId, String status);
+            Long userId,
+            String status
+    );
 
     long countByUserId(Long userId);
 }

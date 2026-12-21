@@ -49,7 +49,19 @@ public class TicketController {
         return ResponseEntity.ok(tickets);
     }
 
-    // Get a particular ticket
+    // Get a particular ticket using public ticket number
+    @GetMapping("/number/{ticketNumber}")
+    public ResponseEntity<Ticket> getTicketByNumber(
+            @PathVariable String ticketNumber,
+            @RequestParam Long userId) {
+
+        Ticket ticket = ticketService.getTicketByNumber(
+                ticketNumber, userId);
+
+        return ResponseEntity.ok(ticket);
+    }
+
+    // Get a particular ticket using internal database ID
     @GetMapping("/{ticketId}")
     public ResponseEntity<Ticket> getTicket(
             @PathVariable Long ticketId,
@@ -60,7 +72,26 @@ public class TicketController {
         return ResponseEntity.ok(ticket);
     }
 
-    // Update an existing ticket
+    // Update ticket using public ticket number
+    @PutMapping("/number/{ticketNumber}")
+    public ResponseEntity<Ticket> updateTicketByNumber(
+            @PathVariable String ticketNumber,
+            @RequestParam Long userId,
+            @RequestParam(required = false) String title,
+            @RequestParam(required = false) String description,
+            @RequestParam(required = false) String priority) {
+
+        Ticket ticket = ticketService.updateTicketByNumber(
+                ticketNumber,
+                userId,
+                title,
+                description,
+                priority);
+
+        return ResponseEntity.ok(ticket);
+    }
+
+    // Update ticket using internal database ID
     @PutMapping("/{ticketId}")
     public ResponseEntity<Ticket> updateTicket(
             @PathVariable Long ticketId,
@@ -75,7 +106,19 @@ public class TicketController {
         return ResponseEntity.ok(ticket);
     }
 
-    // Delete a ticket
+    // Delete ticket using public ticket number
+    @DeleteMapping("/number/{ticketNumber}")
+    public ResponseEntity<String> deleteTicketByNumber(
+            @PathVariable String ticketNumber,
+            @RequestParam Long userId) {
+
+        ticketService.deleteTicketByNumber(ticketNumber, userId);
+
+        return ResponseEntity.ok(
+                "Ticket " + ticketNumber + " deleted successfully");
+    }
+
+    // Delete ticket using internal database ID
     @DeleteMapping("/{ticketId}")
     public ResponseEntity<String> deleteTicket(
             @PathVariable Long ticketId,

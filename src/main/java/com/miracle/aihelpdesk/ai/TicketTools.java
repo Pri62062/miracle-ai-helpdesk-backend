@@ -20,13 +20,18 @@ import lombok.RequiredArgsConstructor;
 public class TicketTools {
 
     private final TicketService ticketService;
+
     private final UserRepository userRepository;
 
     // Get all tickets belonging to the current employee
-    @Tool(description = "Retrieve all support tickets belonging to the current employee.")
+    @Tool(description = """
+            Retrieve all support tickets belonging to the current employee.
+            Display the public ticket number for every ticket.
+            """)
     public String getMyTickets(ToolContext toolContext) {
 
         Long userId = getUserId(toolContext);
+
         List<Ticket> tickets = ticketService.getUserTickets(userId);
 
         if (tickets.isEmpty()) {
@@ -36,30 +41,46 @@ public class TicketTools {
         StringBuilder result = new StringBuilder();
 
         for (Ticket ticket : tickets) {
-            result.append("Ticket ID: ").append(ticket.getTicketNumber())
-                    .append(", Title: ").append(ticket.getTitle())
-                    .append(", Category: ").append(ticket.getCategory())
-                    .append(", Priority: ").append(ticket.getPriority())
-                    .append(", Status: ").append(ticket.getStatus())
+
+            result.append("Ticket Number: ")
+                    .append(ticket.getTicketNumber())
+                    .append(", Title: ")
+                    .append(ticket.getTitle())
+                    .append(", Category: ")
+                    .append(ticket.getCategory())
+                    .append(", Priority: ")
+                    .append(ticket.getPriority())
+                    .append(", Status: ")
+                    .append(ticket.getStatus())
                     .append("\n");
         }
 
         return result.toString();
     }
 
-    // Get details of a particular ticket
+    // Get details using public ticket number
     @Tool(description = """
-            Retrieve details of a specific support ticket belonging to the current employee.
+            Retrieve details of a specific support ticket belonging
+            to the current employee.
 
-            The ticketId parameter is the internal database ID.
+            Required parameter: ticketNumber.
+
+            The ticketNumber is the public ticket number beginning with TK-.
+            Do not use the internal database ID.
             """)
-    public String getTicketDetails(Long ticketId, ToolContext toolContext) {
+    public String getTicketDetails(
+            String ticketNumber,
+            ToolContext toolContext) {
 
         Long userId = getUserId(toolContext);
-        Ticket ticket = ticketService.getTicket(ticketId, userId);
+
+        Ticket ticket = ticketService.getTicketByNumber(
+                ticketNumber,
+                userId
+        );
 
         return """
-                Ticket ID: %s
+                Ticket Number: %s
                 Title: %s
                 Description: %s
                 Category: %s
@@ -96,8 +117,11 @@ public class TicketTools {
         Long userId = getUserId(toolContext);
 
         User user = userRepository.findById(userId)
-                .orElseThrow(() -> new ResourceNotFoundException(
-                        "Employee not found with ID: " + userId));
+                .orElseThrow(() ->
+                        new ResourceNotFoundException(
+                                "Employee not found with ID: " + userId
+                        )
+                );
 
         Ticket ticket = ticketService.createTicket(
                 user,
@@ -109,7 +133,7 @@ public class TicketTools {
 
         return """
                 Ticket created successfully!
-                Ticket ID: %s
+                Ticket Number: %s
                 Title: %s
                 Description: %s
                 Category: %s
@@ -125,12 +149,11 @@ public class TicketTools {
         );
     }
 
-    // Update an existing ticket
+    // Update an existing ticket using public ticket number
     @Tool(description = """
             Update an existing support ticket belonging to the current employee.
 
-            Use this tool when the employee explicitly requests a ticket update.
-            Required parameter: ticketId (internal database ID).
+            Required parameter: ticketNumber (public TK- ticket number).
 
             Optional parameters:
             title, description, priority.
@@ -140,7 +163,7 @@ public class TicketTools {
             Do not update tickets belonging to another employee.
             """)
     public String updateTicket(
-            Long ticketId,
+            String ticketNumber,
             String title,
             String description,
             String priority,
@@ -148,8 +171,8 @@ public class TicketTools {
 
         Long userId = getUserId(toolContext);
 
-        Ticket ticket = ticketService.updateTicket(
-                ticketId,
+        Ticket ticket = ticketService.updateTicketByNumber(
+                ticketNumber,
                 userId,
                 title,
                 description,
@@ -158,8 +181,7 @@ public class TicketTools {
 
         return """
                 Ticket updated successfully!
-
-                Ticket ID: %s
+                Ticket Number: %s
                 Title: %s
                 Description: %s
                 Priority: %s
@@ -173,31 +195,39 @@ public class TicketTools {
         );
     }
 
-    // Delete an existing ticket
+    // Delete an existing ticket using public ticket number
     @Tool(description = """
             Delete a support ticket belonging to the current employee.
 
             IMPORTANT:
-            Before calling this tool, explicitly ask the employee to confirm
-            deletion of the specific ticket.
+            Before calling this tool, explicitly ask the employee
+            to confirm deletion of the specific ticket.
 
             Call this tool ONLY after the employee clearly confirms deletion.
 
-            Required parameter: ticketId (internal database ID).
+            Required parameter: ticketNumber (public TK- ticket number).
+
             Never delete another employee's ticket.
             """)
     public String deleteTicket(
-            Long ticketId,
+            String ticketNumber,
             ToolContext toolContext) {
 
         Long userId = getUserId(toolContext);
 
-        Ticket ticket = ticketService.getTicket(ticketId, userId);
-        String ticketNumber = ticket.getTicketNumber();
+        Ticket ticket = ticketService.getTicketByNumber(
+                ticketNumber,
+                userId
+        );
 
-        ticketService.deleteTicket(ticketId, userId);
+        String publicTicketNumber = ticket.getTicketNumber();
 
-        return "Ticket " + ticketNumber
+        ticketService.deleteTicketByNumber(
+                publicTicketNumber,
+                userId
+        );
+
+        return "Ticket " + publicTicketNumber
                 + " has been deleted successfully.";
     }
 
@@ -208,7 +238,8 @@ public class TicketTools {
 
         if (!(userId instanceof Long)) {
             throw new ResourceNotFoundException(
-                    "Employee information is missing from chat context.");
+                    "Employee information is missing from chat context."
+            );
         }
 
         return (Long) userId;

@@ -32,32 +32,27 @@ public class TicketService {
             String category,
             String priority) {
 
-        // Validate title
         if (title == null || title.isBlank()) {
             throw new ResourceNotFoundException(
                     "Ticket title is required");
         }
 
-        // Validate description
         if (description == null || description.isBlank()) {
             throw new ResourceNotFoundException(
                     "Ticket description is required");
         }
 
-        // Validate category
         if (category == null || category.isBlank()) {
             throw new ResourceNotFoundException(
                     "Ticket category is required");
         }
 
-        // Default priority
         if (priority == null || priority.isBlank()) {
             priority = "MEDIUM";
         }
 
         priority = priority.trim().toUpperCase();
 
-        // Validate priority
         if (!ALLOWED_PRIORITIES.contains(priority)) {
             throw new ResourceNotFoundException(
                     "Invalid priority. Allowed values: LOW, MEDIUM, HIGH, CRITICAL");
@@ -82,7 +77,7 @@ public class TicketService {
                 .findAllByUserIdOrderByCreatedAtDesc(userId);
     }
 
-    // Get a particular ticket
+    // Get ticket using internal database ID
     public Ticket getTicket(Long ticketId, Long userId) {
 
         return ticketRepository
@@ -94,7 +89,29 @@ public class TicketService {
                 );
     }
 
-    // Update ticket details
+    // Get ticket using public ticket number
+    public Ticket getTicketByNumber(
+            String ticketNumber,
+            Long userId) {
+
+        if (ticketNumber == null || ticketNumber.isBlank()) {
+            throw new ResourceNotFoundException(
+                    "Ticket number is required");
+        }
+
+        return ticketRepository
+                .findByTicketNumberAndUserId(
+                        ticketNumber.trim().toUpperCase(),
+                        userId
+                )
+                .orElseThrow(() ->
+                        new ResourceNotFoundException(
+                                "Ticket not found: " + ticketNumber
+                        )
+                );
+    }
+
+    // Update ticket using internal database ID
     @Transactional
     public Ticket updateTicket(
             Long ticketId,
@@ -104,6 +121,40 @@ public class TicketService {
             String priority) {
 
         Ticket ticket = getTicket(ticketId, userId);
+
+        return updateTicketFields(
+                ticket,
+                title,
+                description,
+                priority
+        );
+    }
+
+    // Update ticket using public ticket number
+    @Transactional
+    public Ticket updateTicketByNumber(
+            String ticketNumber,
+            Long userId,
+            String title,
+            String description,
+            String priority) {
+
+        Ticket ticket = getTicketByNumber(ticketNumber, userId);
+
+        return updateTicketFields(
+                ticket,
+                title,
+                description,
+                priority
+        );
+    }
+
+    // Common update logic
+    private Ticket updateTicketFields(
+            Ticket ticket,
+            String title,
+            String description,
+            String priority) {
 
         if (title != null && !title.isBlank()) {
             ticket.setTitle(title.trim());
@@ -128,11 +179,22 @@ public class TicketService {
         return ticketRepository.save(ticket);
     }
 
-    // Delete a ticket
+    // Delete ticket using internal database ID
     @Transactional
     public void deleteTicket(Long ticketId, Long userId) {
 
         Ticket ticket = getTicket(ticketId, userId);
+
+        ticketRepository.delete(ticket);
+    }
+
+    // Delete ticket using public ticket number
+    @Transactional
+    public void deleteTicketByNumber(
+            String ticketNumber,
+            Long userId) {
+
+        Ticket ticket = getTicketByNumber(ticketNumber, userId);
 
         ticketRepository.delete(ticket);
     }
